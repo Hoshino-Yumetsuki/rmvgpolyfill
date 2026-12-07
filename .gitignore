@@ -1,3 +1,5 @@
 /dist/
 /references/
 .DS_Store
+node_modules/
+.yarn/

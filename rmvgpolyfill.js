@@ -43,9 +43,12 @@
             console.warn('RMGVM cannot inspect or control Developer Tools. Use your browser’s Developer Tools menu or shortcut.');
         }
 
-        const mainWindow = {
+        const windowEvents = events('nw.Window', ['close', 'focus', 'blur'], {
             focus: () => window.focus(),
-            close: closeWindow,
+            // A browser unload can also mean reload or navigation. Only NW close requests are interceptable.
+            close(force) {
+                if (force === true || !windowEvents.emit('close')) closeWindow();
+            },
             reload: () => window.location.reload(),
             get isFullscreen() { return Boolean(document.fullscreenElement); },
             enterFullscreen() {
@@ -67,44 +70,61 @@
             isDevToolsOpen: devToolsInstruction,
             showDevTools: devToolsInstruction,
             closeDevTools: devToolsInstruction,
-        };
+        });
+        for (const name of ['focus', 'blur']) {
+            window.addEventListener?.(name, () => windowEvents.emit(name));
+        }
         const nw = {
             App: { argv: [], quit: closeWindow },
             Window: {
                 get(target = window) {
                     if (target !== window) throw unsupported('nw.Window.get', 'supports only the game window');
-                    return mainWindow;
+                    return windowEvents.api;
                 },
             },
             Menu: class { constructor() { throw unsupported('nw.Menu'); } },
             Clipboard: { get() { throw unsupported('nw.Clipboard'); } },
         };
 
-        function events(api, supported, started) {
+        function events(api, supported, apiObject = {}, started) {
             const listeners = new Map();
             function add(name, listener, once) {
                 if (!supported.includes(name)) throw unsupported(`${api} event '${name}'`);
-                if (typeof listener !== 'function') throw new TypeError('HTTP event listener must be a function');
+                if (typeof listener !== 'function') throw new TypeError(`${api} event listener must be a function`);
                 listeners.set(name, [...(listeners.get(name) ?? []), { listener, once }]);
                 started?.(name);
                 return apiObject;
             }
-            const apiObject = {
+            function remove(name, item) {
+                const active = listeners.get(name);
+                if (active) listeners.set(name, active.filter(entry => entry !== item));
+            }
+            Object.assign(apiObject, {
                 on: (name, listener) => add(name, listener, false),
                 once: (name, listener) => add(name, listener, true),
-            };
+                removeListener(name, listener) {
+                    const item = listeners.get(name)?.slice().reverse().find(entry => entry.listener === listener);
+                    if (item) remove(name, item);
+                    return apiObject;
+                },
+                removeAllListeners(name) {
+                    if (name === undefined) listeners.clear();
+                    else listeners.delete(name);
+                    return apiObject;
+                },
+            });
             return {
                 api: apiObject,
-                emit(name, value) {
+                emit(name, ...args) {
                     const current = listeners.get(name);
                     if (!current?.length) return false;
                     for (const item of current) {
                         if (item.once) {
-                            const active = listeners.get(name);
-                            if (!active.includes(item)) continue;
-                            listeners.set(name, active.filter(entry => entry !== item));
+                            if (item.fired) continue;
+                            item.fired = true;
+                            remove(name, item);
                         }
-                        item.listener.call(apiObject, value);
+                        item.listener.apply(apiObject, args);
                     }
                     return true;
                 },
@@ -151,7 +171,7 @@
             fetch(url, { headers, signal: controller.signal }).then(response => {
                 if (controller.signal.aborted) return;
                 let decoder, reading = false;
-                const incoming = events('http.get response', ['data', 'end', 'error'], name => {
+                const incoming = events('http.get response', ['data', 'end', 'error'], {}, name => {
                     if (name === 'data') resume();
                 });
                 async function pump() {

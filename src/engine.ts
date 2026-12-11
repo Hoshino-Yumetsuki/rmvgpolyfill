@@ -1,4 +1,6 @@
-interface Plugin {
+import { installMvSpecialPatches } from "./special_patch/index.ts"
+
+export interface Plugin {
   name: string
   status: boolean
 }
@@ -58,6 +60,7 @@ export function installEngineHooks(audio?: string) {
     if (typeof PluginManager?.setup === "function") {
       const setup = PluginManager.setup
       PluginManager.setup = function (plugins, ...args) {
+        installMvSpecialPatches(plugins)
         // BY_Preload replaces MV's boot scene to scan asset directories. Keep MV's normal boot.
         for (const plugin of plugins) {
           if (plugin.name === "BY_Preload") plugin.status = false

@@ -84,6 +84,23 @@ test('CommonJS does not load native modules or paths outside the game, and faile
     assert.equal(context.require('./launch/retry'), 42);
 });
 
+test('missing text codecs do not prevent host or binary file operations from loading', () => {
+    const context = launch({ 'asset.bin': 'ok' }, { TextEncoder: undefined, TextDecoder: undefined });
+    assert.equal(context.require('path').resolve('save'), '/game/save');
+    const fs = context.require('fs');
+    assert.deepEqual(Array.from(fs.readFileSync('asset.bin')), [111, 107]);
+    fs.writeFileSync('save.txt', '存档');
+    assert.equal(fs.readFileSync('save.txt', 'utf8'), '存档');
+    assert.throws(() => fs.readFileSync('save.txt'), { code: 'ENOTSUP' });
+    assert.throws(() => fs.readFileSync('asset.bin', 'utf8'), { code: 'ENOTSUP' });
+});
+
+test('host shims load without script metadata or MV event hooks', () => {
+    const context = launch({}, { document: { readyState: 'loading', currentScript: null } });
+    assert.equal(context.RMGVM.id, '/releases/mv/');
+    assert.equal(context.require('path').resolve('save'), '/game/save');
+});
+
 test('a native NW.js game keeps its own module loader when the tag is present', () => {
     const process = { versions: { nw: '0.99.0' } };
     const context = bootPage({ process, require: name => `native:${name}` }, {}, 'file:///game/index.html');

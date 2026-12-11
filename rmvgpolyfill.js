@@ -290,7 +290,6 @@
             }
             require.resolve = id => resolveModule(id, from);
             require.cache = moduleCache;
-            require.main = mainModule;
             return require;
         }
 
@@ -301,6 +300,7 @@
                 throw unsupported(`Module '${filename}'`, 'is not a CommonJS JavaScript or JSON file');
             }
             const module = { id: filename, filename, exports: {}, loaded: false, require: makeRequire(filename) };
+            module.require.main = mainModule;
             moduleCache[filename] = module;
             try {
                 const source = fs.readFileSync(filename, 'utf8').replace(/^\uFEFF/, '');
@@ -320,6 +320,7 @@
             }
         }
 
+        // Classic page scripts have no CommonJS module or command-line entry point.
         mainModule.require = makeRequire(mainModule.filename);
         globalThis.require = mainModule.require;
         globalThis.process = { mainModule, cwd: () => root, platform: 'win32', exit: closeWindow };

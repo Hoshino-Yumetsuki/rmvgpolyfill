@@ -8,14 +8,19 @@ interface PluginManager {
   loadScript?: (this: PluginManager, name: string, ...args: unknown[]) => unknown
 }
 
-interface MVGlobals {
+interface EngineGlobals {
+  StorageManager?: {
+    isLocalMode?(): boolean
+    localFileExists?(id: number | string): boolean
+    webStorageExists?(id: number | string): boolean
+  }
   Utils?: { RPGMAKER_NAME?: string }
   PluginManager?: PluginManager
   AudioManager?: { audioFileExt?: (...args: unknown[]) => string }
   WebAudio?: { canPlayOgg?(): boolean }
 }
 
-export function installMV(audio?: string) {
+export function installEngineHooks(audio?: string) {
   if (
     document.readyState !== "loading" ||
     typeof document.addEventListener !== "function" ||
@@ -26,12 +31,28 @@ export function installMV(audio?: string) {
   let flushPlugins: (() => void) | undefined
   function onScriptLoad(event: Event) {
     const target = event.target as HTMLScriptElement | null
-    if (target?.localName !== "script" || !/^[^?#]*\/rpg_managers\.js(?:[?#]|$)/.test(target.src))
+    if (
+      target?.localName !== "script" ||
+      !/^[^?#]*\/(?:rpg|rmmz)_managers\.js(?:[?#]|$)/.test(target.src)
+    )
       return
 
-    const { Utils, PluginManager, AudioManager, WebAudio } = globalThis as MVGlobals
-    if (Utils?.RPGMAKER_NAME !== "MV") return
+    const { Utils, StorageManager, PluginManager, AudioManager, WebAudio } =
+      globalThis as EngineGlobals
+    const engine = Utils?.RPGMAKER_NAME
+    if (engine !== "MV" && engine !== "MZ") return
     document.removeEventListener("load", onScriptLoad, true)
+
+    // The host provides require/process for plugins, not a desktop filesystem.
+    if (typeof StorageManager?.isLocalMode === "function") StorageManager.isLocalMode = () => false
+    if (engine !== "MV") return
+    if (
+      typeof StorageManager?.localFileExists === "function" &&
+      typeof StorageManager.webStorageExists === "function"
+    ) {
+      // Some MV plugins bypass StorageManager.exists and ask about a desktop slot directly.
+      StorageManager.localFileExists = (id) => StorageManager.webStorageExists!(id)
+    }
 
     // The parser-blocking managers script has run, but main.js has not called setup yet.
     if (typeof PluginManager?.setup === "function") {
@@ -44,7 +65,7 @@ export function installMV(audio?: string) {
         return setup.call(this, plugins, ...args)
       }
     }
-    if (typeof PluginManager?.loadScript === "function") {
+    if (document.readyState === "loading" && typeof PluginManager?.loadScript === "function") {
       const loadScript = PluginManager.loadScript
       let queue: (() => void)[] | undefined = []
       const enqueue: typeof loadScript = function (this: PluginManager, ...args) {
@@ -73,12 +94,6 @@ export function installMV(audio?: string) {
   }
 
   document.addEventListener("load", onScriptLoad, true)
-  document.addEventListener(
-    "DOMContentLoaded",
-    () => {
-      document.removeEventListener("load", onScriptLoad, true)
-      flushPlugins?.()
-    },
-    { once: true }
-  )
+  // MZ loads managers dynamically, sometimes after DOMContentLoaded. Keep listening until then.
+  document.addEventListener("DOMContentLoaded", () => flushPlugins?.(), { once: true })
 }

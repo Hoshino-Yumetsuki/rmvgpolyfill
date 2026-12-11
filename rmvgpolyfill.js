@@ -367,8 +367,7 @@
     function installFiles(vm) {
         const root = '/game';
         const storageKey = `rmgvm:fs:${vm.id}`;
-        const encoder = new TextEncoder();
-        const decoder = new TextDecoder('utf-8', { ignoreBOM: true });
+        let encoder, decoder;
         const base = new URL(vm.base);
 
         function slashes(value) {
@@ -628,7 +627,11 @@
         }
 
         function readBytes(entry, syscall, value) {
-            if (entry.text !== undefined) return encoder.encode(entry.text);
+            if (entry.text !== undefined) {
+                if (typeof TextEncoder !== 'function') throw error('ENOTSUP', syscall, value, 'TextEncoder is unavailable');
+                encoder ??= new TextEncoder();
+                return encoder.encode(entry.text);
+            }
             if (entry.base64 !== undefined) return bytesFromString(atob(entry.base64));
             return bytesFromString(readSeed(entry.source, syscall, value));
         }
@@ -682,7 +685,10 @@
                 if (isDir(entry)) throw error('EISDIR', 'read', value);
                 if (text && entry.text !== undefined) return entry.text;
                 const bytes = readBytes(entry, 'read', value);
-                return text ? decoder.decode(bytes) : bytes;
+                if (!text) return bytes;
+                if (typeof TextDecoder !== 'function') throw error('ENOTSUP', 'read', value, 'TextDecoder is unavailable');
+                decoder ??= new TextDecoder('utf-8', { ignoreBOM: true });
+                return decoder.decode(bytes);
             },
             writeFileSync(value, data, options) {
                 const key = locate(value, 'write');

@@ -49,6 +49,56 @@ test('desktop detection and NW window methods do not switch classic UMD plugins 
     assert.throws(() => context.nw.Window.get().resizeTo(800, 600), { code: 'ERR_RMGVM_UNSUPPORTED' });
 });
 
+test('classic plugins skip their command-line entry point on an HTML game page', () => {
+    const context = launch({ 'entry.js': 'module.exports = require.main.filename;' });
+    const result = runInContext(`
+        if (typeof require.main !== 'undefined' && require.main === module) require('commander');
+        require('./entry') === process.mainModule.filename;
+    `, context);
+    assert.equal(result, true);
+});
+
+test('the MZ startup hook can register without closing the window, then quit without re-emitting close', () => {
+    let closes = 0;
+    const context = launch({}, { window: { close() { closes++; }, closed: true } });
+    runInContext(`nw.Window.get().on("close", () => nw.App.quit());`, context);
+    assert.equal(closes, 0);
+    context.require('nw.gui').Window.get().close();
+    assert.equal(closes, 1);
+});
+
+test('NW close listeners can defer closing, force it, or let the next close proceed', () => {
+    let closes = 0;
+    const win = launch({}, { window: { close() { closes++; }, closed: true } }).nw.Window.get();
+    let calls = 0;
+    function defer() { assert.equal(this, win); calls++; }
+    assert.equal(win.on('close', defer), win);
+    win.close();
+    assert.equal(calls, 1);
+    assert.equal(closes, 0);
+    win.close(true);
+    assert.equal(calls, 1);
+    assert.equal(closes, 1);
+    win.removeListener('close', defer).once('close', function () { this.close(true); });
+    win.close();
+    win.close();
+    assert.equal(closes, 3);
+});
+
+test('NW focus and blur listeners follow the browser window until removed', () => {
+    const window = new EventTarget();
+    const win = launch({}, { window }).nw.Window.get();
+    const seen = [];
+    win.on('focus', function () { assert.equal(this, win); seen.push('focus'); })
+        .once('blur', () => seen.push('blur'));
+    window.dispatchEvent(new Event('focus'));
+    window.dispatchEvent(new Event('blur'));
+    window.dispatchEvent(new Event('blur'));
+    win.removeAllListeners();
+    window.dispatchEvent(new Event('focus'));
+    assert.deepEqual(seen, ['focus', 'blur']);
+});
+
 test('CommonJS resolves bundled package entries, nested dependencies and cycles against the requiring file', () => {
     const context = launch({
         'launch/local.js': 'module.exports = require("@tools/paint");',

@@ -50,6 +50,97 @@ test("MV plugin slot checks follow the same web storage as normal saves", () => 
   }
 })
 
+const blacksmithPlugins = ["AS_Setting", "AS_MeunTitle"].map((name) => ({ name, status: true }))
+
+test("Blacksmith checks the slot and its MV metadata, including the shared slot", () => {
+  const slots = new Set([1, 2, 3, 4, 999])
+  const own = { globalId: "RPGMV", title: "Blacksmith" }
+  const index: Record<number, typeof own> = {
+    1: own,
+    2: { ...own, title: "Other" },
+    3: { ...own, globalId: "Other" },
+    5: own,
+    999: own
+  }
+  const DataManager = {
+    _globalId: own.globalId,
+    loadSavefileInfo: (id: number) => index[id],
+    isThisGameFile(_id: number): boolean {
+      throw new ReferenceError("globalInfo is not defined")
+    }
+  }
+  const PluginManager = { setup(_plugins: typeof blacksmithPlugins) {} }
+  loadManagers({
+    DataManager,
+    StorageManager: { exists: (id: number) => slots.has(id) },
+    $dataSystem: { gameTitle: own.title },
+    PluginManager
+  })
+  PluginManager.setup(blacksmithPlugins.map((p) => ({ ...p, status: p.name === "AS_Setting" })))
+  expect(() => DataManager.isThisGameFile(1)).toThrow(ReferenceError)
+  PluginManager.setup(blacksmithPlugins)
+  expect([1, 2, 3, 4, 5, 999].map((id) => DataManager.isThisGameFile(id))).toStrictEqual([
+    true,
+    false,
+    false,
+    false,
+    false,
+    true
+  ])
+})
+
+test("Blacksmith starts Live2D without queuing optional battle assets at boot", () => {
+  const calls: string[] = []
+  const window = new EventTarget()
+  class Scene_Boot {
+    loadLive2DSprite() {
+      calls.push("models")
+    }
+    _performPreload() {
+      calls.push("all battle assets")
+    }
+  }
+  const PluginManager = { setup(_plugins: typeof blacksmithPlugins) {} }
+  loadManagers({
+    window,
+    Scene_Boot,
+    PluginManager,
+    PreloadManager: { start: () => calls.push("ready") }
+  })
+  PluginManager.setup(blacksmithPlugins)
+  window.addEventListener("load", () => new Scene_Boot()._performPreload())
+  window.dispatchEvent(new Event("load"))
+  expect(calls).toStrictEqual(["models", "ready"])
+})
+
+test("Blacksmith reloads the tab on F5 and can report an error even if desktop logging fails", () => {
+  const seen: unknown[] = []
+  const failure = new Error("load failed")
+  const SceneManager = {
+    onKeyDown(event: { keyCode: number; ctrlKey?: boolean; preventDefault?(): void }) {
+      if (event.keyCode === 116 && !event.ctrlKey) throw new Error("missing chrome.runtime")
+      seen.push(event.keyCode)
+    },
+    errorLogSave(_error: Error) {
+      seen.push("emergency save")
+      throw new TypeError("fs.mkdirSync is not a function")
+    }
+  }
+  const PluginManager = { setup(_plugins: typeof blacksmithPlugins) {} }
+  loadManagers({
+    SceneManager,
+    PluginManager,
+    window: { location: { reload: () => seen.push("reload") } },
+    console: { error: (error: unknown) => seen.push(error), warn() {} }
+  })
+  PluginManager.setup(blacksmithPlugins)
+  SceneManager.onKeyDown({ keyCode: 116, preventDefault: () => seen.push("prevent") })
+  SceneManager.onKeyDown({ keyCode: 119 })
+  SceneManager.onKeyDown({ keyCode: 116, ctrlKey: true })
+  SceneManager.errorLogSave(failure)
+  expect(seen).toStrictEqual(["prevent", "reload", 119, 116, failure, "emergency save"])
+})
+
 test("MZ selects its browser storage without installing MV plugin hooks", () => {
   const manager = { isLocalMode: () => true }
   const plugins = {

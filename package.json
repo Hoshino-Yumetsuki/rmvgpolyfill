@@ -1,5 +1,6 @@
 {
   "name": "rmvgpolyfill",
   "version": "0.1.1",
-  "main": "rmvgpolyfill.js"
+  "main": "rmvgpolyfill.js",
+  "description": "An universal polyfill for RPGMacker games"
 }

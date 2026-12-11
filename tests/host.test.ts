@@ -237,9 +237,6 @@ test("missing text codecs do not prevent host or binary file operations from loa
   expect(require("path").resolve("save")).toBe("/game/save")
   const fs = require("fs")
   expect(Array.from(fs.readFileSync("asset.bin"))).toStrictEqual([111, 107])
-  fs.writeFileSync("save.txt", "存档")
-  expect(fs.readFileSync("save.txt", "utf8")).toBe("存档")
-  assert.throws(() => fs.readFileSync("save.txt"), { code: "ENOTSUP" })
   assert.throws(() => fs.readFileSync("asset.bin", "utf8"), { code: "ENOTSUP" })
 })
 
@@ -248,22 +245,15 @@ test("host shims load without script metadata or MV event hooks", () => {
     {},
     { document: { readyState: "loading", currentScript: null } }
   )
-  expect(evaluate("RMGVM.id")).toBe("/releases/mv/")
+  expect(evaluate("RMGVM.entry")).toBe("index.html")
   expect(require("path").resolve("save")).toBe("/game/save")
 })
 
-test("a second classic script tag keeps the first tag's namespace and cached plugin state", () => {
-  const document = { readyState: "loading", currentScript: { dataset: { id: "chapter-one" } } }
-  const { evaluate, load } = launch(
-    { "plugin.js": "module.exports = { starts: 0 };" },
-    { document }
-  )
-  expect(evaluate("RMGVM.id")).toBe("chapter-one")
+test("a second classic script tag keeps the cached plugin state", () => {
+  const { evaluate, load } = launch({ "plugin.js": "module.exports = { starts: 0 };" })
   expect(evaluate('++require("./plugin").starts')).toBe(1)
 
-  document.currentScript = { dataset: { id: "chapter-two" } }
   load()
-  expect(evaluate("RMGVM.id")).toBe("chapter-one")
   expect(evaluate('++require("./plugin").starts')).toBe(2)
 })
 

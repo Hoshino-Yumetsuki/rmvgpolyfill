@@ -3,7 +3,7 @@ import { createContext, runInContext } from "node:vm"
 
 const bundle = readFileSync(new URL("../dist/rmvgpolyfill.js", import.meta.url), "utf8")
 
-export type ScriptDataset = { id?: string; audio?: string }
+type ScriptDataset = { audio?: string }
 
 export function bootPage(
   globals: Record<string, unknown> = {},

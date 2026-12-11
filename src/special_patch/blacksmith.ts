@@ -9,6 +9,8 @@ interface BlacksmithGlobals {
     loadSavefileInfo(id: number): { globalId: string; title: string } | null
   }
   StorageManager?: { exists(id: number): boolean }
+  Scene_Boot?: { prototype: { _performPreload?: () => void; loadLive2DSprite?: () => void } }
+  PreloadManager?: { start(): void }
 }
 
 let installed = false
@@ -23,6 +25,21 @@ export function installBlacksmithPatch(plugins: readonly Plugin[]) {
     return
   const game = globalThis as unknown as BlacksmithGlobals
   const { DataManager, StorageManager } = game
+  // Plugin scripts define the boot methods after setup, but before the game's window.onload.
+  window.addEventListener?.(
+    "load",
+    () => {
+      const boot = game.Scene_Boot?.prototype
+      if (boot?._performPreload && boot.loadLive2DSprite && game.PreloadManager) {
+        // Queuing every battle animation and sound at boot can starve mandatory Live2D requests.
+        boot._performPreload = function () {
+          this.loadLive2DSprite!()
+          game.PreloadManager!.start()
+        }
+      }
+    },
+    { once: true }
+  )
   if (DataManager?.loadSavefileInfo && StorageManager?.exists) {
     // The game's browser branch references an unbound globalInfo. Read its own slot index instead.
     DataManager.isThisGameFile = function (id) {

@@ -1,6 +1,35 @@
 {
   "name": "rmvgpolyfill",
   "version": "0.1.1",
-  "main": "rmvgpolyfill.js",
-  "description": "An universal polyfill for RPGMacker games"
+  "description": "An universal polyfill for RPGMacker games",
+  "type": "module",
+  "main": "dist/rmvgpolyfill.js",
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "dev": "tsdown --watch",
+    "build": "tsdown",
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
+    "test": "yarn build && vitest run",
+    "prepack": "yarn build"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "oxfmt": "^0.81.0",
+    "oxlint": "^1.96.0",
+    "oxlint-tsgolint": "^7.0.2009",
+    "tsdown": "^0.23.8",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": "^22.18.0 || ^24.11.0 || >=26.0.0"
+  },
+  "packageManager": "yarn@4.18.1"
 }

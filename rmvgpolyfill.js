@@ -10,7 +10,7 @@
         throw new Error('RMGVM: serve the game directory over HTTP(S), not file://');
     }
     const base = new URL('.', page);
-    const { id, audio } = document.currentScript.dataset;
+    const { id, audio } = document.currentScript?.dataset ?? {};
     const vm = globalThis.RMGVM = {
         base: base.href,
         entry: decodeURIComponent(page.pathname.slice(base.pathname.length)) || 'index.html',
@@ -307,40 +307,46 @@
     }
 
     function installMV(vm) {
-        if (document.readyState !== 'loading') return;
+        if (document.readyState !== 'loading' || typeof document.addEventListener !== 'function' ||
+            typeof document.removeEventListener !== 'function') return;
         const { audio } = vm;
         let flushPlugins;
 
         function onScriptLoad({ target }) {
-            if (flushPlugins || target.localName !== 'script' ||
+            if (target.localName !== 'script' ||
                 !/^[^?#]*\/rpg_managers\.js(?:[?#]|$)/.test(target.src)) return;
             const { Utils, PluginManager, AudioManager, WebAudio } = globalThis;
-            if (Utils?.RPGMAKER_NAME !== 'MV' || typeof PluginManager?.loadScript !== 'function') return;
+            if (Utils?.RPGMAKER_NAME !== 'MV') return;
+            document.removeEventListener('load', onScriptLoad, true);
 
             // The parser-blocking managers script has run, but main.js has not called setup yet.
-            const setup = PluginManager.setup;
-            PluginManager.setup = function (plugins) {
-                // BY_Preload replaces MV's boot scene to scan asset directories. Keep MV's normal boot.
-                for (const plugin of plugins) {
-                    if (plugin.name === 'BY_Preload') plugin.status = false;
-                }
-                return setup.apply(this, arguments);
-            };
-            const loadScript = PluginManager.loadScript;
-            let queued = [];
-            function enqueue() {
-                if (!queued) return loadScript.apply(this, arguments);
-                queued.push([this, arguments]);
+            if (typeof PluginManager?.setup === 'function') {
+                const setup = PluginManager.setup;
+                PluginManager.setup = function (plugins) {
+                    // BY_Preload replaces MV's boot scene to scan asset directories. Keep MV's normal boot.
+                    for (const plugin of plugins) {
+                        if (plugin.name === 'BY_Preload') plugin.status = false;
+                    }
+                    return setup.apply(this, arguments);
+                };
             }
-            PluginManager.loadScript = enqueue;
-            flushPlugins = () => {
-                const pending = queued;
-                queued = null;
-                if (PluginManager.loadScript === enqueue) PluginManager.loadScript = loadScript;
-                // Native MV inserts ordered external scripts with async=false. The browser
-                // delays window.load until those scripts have executed or failed to load.
-                for (const [receiver, args] of pending) loadScript.apply(receiver, args);
-            };
+            if (typeof PluginManager?.loadScript === 'function') {
+                const loadScript = PluginManager.loadScript;
+                let queued = [];
+                function enqueue() {
+                    if (!queued) return loadScript.apply(this, arguments);
+                    queued.push([this, arguments]);
+                }
+                PluginManager.loadScript = enqueue;
+                flushPlugins = () => {
+                    const pending = queued;
+                    queued = null;
+                    if (PluginManager.loadScript === enqueue) PluginManager.loadScript = loadScript;
+                    // Native MV inserts ordered external scripts with async=false. The browser
+                    // delays window.load until those scripts have executed or failed to load.
+                    for (const [receiver, args] of pending) loadScript.apply(receiver, args);
+                };
+            }
 
             if (audio === 'ogg' && typeof AudioManager?.audioFileExt === 'function' &&
                 typeof WebAudio?.canPlayOgg === 'function') {

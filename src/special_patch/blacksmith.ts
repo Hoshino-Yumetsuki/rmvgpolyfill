@@ -13,6 +13,7 @@ interface BlacksmithGlobals {
   PreloadManager?: { start(): void }
   SceneManager?: {
     onKeyDown: (event: KeyboardEvent) => void
+    errorLogSave: (error: unknown) => void
   }
 }
 
@@ -58,6 +59,23 @@ export function installBlacksmithPatch(plugins: readonly Plugin[]) {
         event.preventDefault?.()
         window.location.reload()
       } else onKeyDown.call(this, event)
+    }
+  }
+  if (SceneManager?.errorLogSave) {
+    const errorLogSave = SceneManager.errorLogSave
+    let reporting = false
+    SceneManager.errorLogSave = function (error) {
+      console.error(error)
+      // An emergency save can itself fail and call this handler again.
+      if (reporting) return
+      reporting = true
+      try {
+        errorLogSave.call(this, error)
+      } catch (logError) {
+        console.warn("RMGVM: could not finish the game's desktop error report", logError)
+      } finally {
+        reporting = false
+      }
     }
   }
   installed = true

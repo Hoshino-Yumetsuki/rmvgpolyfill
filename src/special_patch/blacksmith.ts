@@ -11,6 +11,9 @@ interface BlacksmithGlobals {
   StorageManager?: { exists(id: number): boolean }
   Scene_Boot?: { prototype: { _performPreload?: () => void; loadLive2DSprite?: () => void } }
   PreloadManager?: { start(): void }
+  SceneManager?: {
+    onKeyDown: (event: KeyboardEvent) => void
+  }
 }
 
 let installed = false
@@ -24,7 +27,7 @@ export function installBlacksmithPatch(plugins: readonly Plugin[]) {
   )
     return
   const game = globalThis as unknown as BlacksmithGlobals
-  const { DataManager, StorageManager } = game
+  const { DataManager, StorageManager, SceneManager } = game
   // Plugin scripts define the boot methods after setup, but before the game's window.onload.
   window.addEventListener?.(
     "load",
@@ -46,6 +49,15 @@ export function installBlacksmithPatch(plugins: readonly Plugin[]) {
       if (!game.$dataSystem || !StorageManager.exists(id)) return false
       const slot = this.loadSavefileInfo(id)
       return !!slot && slot.globalId === this._globalId && slot.title === game.$dataSystem.gameTitle
+    }
+  }
+  if (SceneManager?.onKeyDown) {
+    const onKeyDown = SceneManager.onKeyDown
+    SceneManager.onKeyDown = function (event) {
+      if (event.keyCode === 116 && !event.ctrlKey && !event.altKey) {
+        event.preventDefault?.()
+        window.location.reload()
+      } else onKeyDown.call(this, event)
     }
   }
   installed = true

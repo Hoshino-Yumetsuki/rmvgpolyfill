@@ -98,6 +98,23 @@ test("stat and module-style resolution probe exact filenames; reads fetch bytes 
   ])
 })
 
+test("packaged saves are neither loaded nor probed by the read-only asset shim", () => {
+  const { boot, requests } = fixture()
+  const { fs, resolveAsset } = boot()
+  for (const file of [
+    save,
+    "save/shared.rmmzsave",
+    "save/anotherNewGame.rmmzsave",
+    "save/plugin.dat",
+    "测试点/bundled.rpgsave"
+  ]) {
+    expect(fs.existsSync(file)).toBe(false)
+    expect(resolveAsset(file)).toBeNull()
+  }
+  assert.throws(() => fs.readFileSync(save), { code: "ENOENT" })
+  expect(requests).toStrictEqual([])
+})
+
 test("paths cannot escape the game or accept off-base redirects", () => {
   const { boot, requests, redirects } = fixture()
   const { fs, resolveAsset } = boot()

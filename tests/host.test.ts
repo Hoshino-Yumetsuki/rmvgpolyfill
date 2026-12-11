@@ -257,8 +257,8 @@ test("a second classic script tag keeps the cached plugin state", () => {
   expect(evaluate('++require("./plugin").starts')).toBe(2)
 })
 
-test("a native NW.js game keeps its own module loader when the tag is present", () => {
-  const process = { versions: { nw: "0.99.0" } }
+test.each(["nw", "electron"])("a native %s game keeps its own module loader", (runtime) => {
+  const process = { versions: { [runtime]: "1.0" } }
   const require = (name: string) => `native:${name}`
   const { evaluate } = bootPage({ process, require }, {}, "file:///game/index.html")
   expect(evaluate('require("fs")')).toBe("native:fs")
